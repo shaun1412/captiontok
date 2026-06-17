@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CaptionTok — Auto Captioning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0a0a;
+    --panel:#141414;
+    --panel-2:#1c1c1c;
+    --border:#2a2a2a;
+    --text:#f2f2f2;
+    --muted:#8a8a8a;
+    --accent:#FF2D6B;
+    --accent-2:#FFE600;
+    --green:#3ddc84;
+    --red:#ff5a5a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  header{
+    width:100%;
+    max-width:900px;
+    padding:18px 20px 12px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:1px solid var(--border);
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-weight:800;
+    font-size:18px;
+    letter-spacing:0.3px;
+  }
+  .brand .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  }
+  .key-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex:1;
+    min-width:260px;
+    justify-content:flex-end;
+  }
+  .key-row label{
+    font-size:12px;
+    color:var(--muted);
+    white-space:nowrap;
+  }
+  .key-row input{
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:8px 10px;
+    border-radius:8px;
+    font-size:13px;
+    width:220px;
+    outline:none;
+  }
+  .key-row input:focus{border-color:var(--accent);}
+  .status{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    color:var(--muted);
+    padding:6px 10px;
+    border:1px solid var(--border);
+    border-radius:20px;
+    background:var(--panel-2);
+    white-space:nowrap;
+  }
+  .status .led{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--muted);
+  }
+  .status.idle .led{background:var(--muted);}
+  .status.transcribing .led{background:var(--accent-2);animation:pulse 1s infinite;}
+  .status.ready .led{background:var(--green);}
+  .status.error .led{background:var(--red);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.25;}}
+
+  main{
+    width:100%;
+    max-width:900px;
+    padding:28px 20px 60px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:22px;
+  }
+
+  /* Drop zone */
+  #dropzone{
+    width:100%;
+    max-width:560px;
+    min-height:320px;
+    border:2px dashed #3a3a3a;
+    border-radius:18px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    color:var(--muted);
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+    margin-top:40px;
+    padding:30px;
+    text-align:center;
+  }
+  #dropzone.drag-over{
+    border-color:var(--accent);
+    background:rgba(255,45,107,0.06);
+    color:var(--text);
+  }
+  #dropzone svg{width:54px;height:54px;opacity:0.8;}
+  #dropzone .main-txt{font-size:18px;font-weight:700;color:var(--text);}
+  #dropzone .sub-txt{font-size:13px;}
+
+  /* Player */
+  #player-section{
+    display:none;
+    width:100%;
+    flex-direction:column;
+    align-items:center;
+    gap:16px;
+  }
+  .top-bar{
+    width:100%;
+    max-width:480px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  .ghost-btn{
+    background:transparent;
+    border:1px solid var(--border);
+    color:var(--muted);
+    border-radius:8px;
+    padding:6px 12px;
+    font-size:12px;
+    cursor:pointer;
+  }
+  .ghost-btn:hover{color:var(--text);border-color:#444;}
+
+  .stage{
+    position:relative;
+    width:100%;
+    max-width:480px;
+    background:#000;
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 10px 40px rgba(0,0,0,0.5);
+  }
+  .stage video{
+    position:absolute;
+    top:0;left:0;
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    visibility:hidden;
+  }
+  .stage canvas{
+    position:relative;
+    display:block;
+    width:100%;
+    height:auto;
+    z-index:2;
+    background:#000;
+  }
+  .stage .rec-badge{
+    position:absolute;
+    top:10px;left:10px;
+    background:rgba(255,0,0,0.85);
+    color:#fff;
+    font-size:11px;
+    font-weight:700;
+    padding:4px 9px;
+    border-radius:20px;
+    z-index:5;
+    display:none;
+    align-items:center;
+    gap:6px;
+  }
+  .rec-badge .blip{width:7px;height:7px;border-radius:50%;background:#fff;animation:pulse .8s infinite;}
+
+  /* Controls */
+  .controls{
+    width:100%;
+    max-width:480px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:10px 14px;
+  }
+  .icon-btn{
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    color:var(--text);
+    width:34px;height:34px;
+    border-radius:50%;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:14px;
+    flex-shrink:0;
+  }
+  .icon-btn:hover{border-color:var(--accent);}
+  .seek{
+    flex:1;
+    -webkit-appearance:none;
+    appearance:none;
+    height:4px;
+    background:var(--border);
+    border-radius:4px;
+    outline:none;
+  }
+  .seek::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px;height:13px;
+    border-radius:50%;
+    background:var(--accent);
+    cursor:pointer;
+  }
+  .time{
+    font-size:12px;
+    color:var(--muted);
+    min-width:78px;
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* Style toggle */
+  .style-toggle{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:8px;
+    max-width:480px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:6px;
+  }
+  .style-toggle button{
+    background:transparent;
+    border:none;
+    color:var(--muted);
+    padding:8px 16px;
+    border-radius:8px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .style-toggle button.active{
+    background:var(--accent);
+    color:#fff;
+  }
+
+  .settings-row{
+    width:100%;
+    max-width:480px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px 14px;
+  }
+  .setting{
+    flex:1 1 130px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    min-width:130px;
+  }
+  .setting label{
+    font-size:12px;
+    color:var(--muted);
+    display:flex;
+    justify-content:space-between;
+  }
+  .color-input-group{
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+  .color-input-group input[type=color]{
+    width:34px;
+    height:34px;
+    flex-shrink:0;
+    border:1px solid var(--border);
+    border-radius:8px;
+    background:var(--panel-2);
+    padding:2px;
+    cursor:pointer;
+  }
+  .color-input-group input[type=text]{
+    flex:1;
+    min-width:0;
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:7px 9px;
+    border-radius:8px;
+    font-size:13px;
+    font-family:monospace;
+    text-transform:uppercase;
+    outline:none;
+  }
+  .color-input-group input:disabled{
+    opacity:0.4;
+    cursor:not-allowed;
+  }
+  #captionYSlider{
+    width:100%;
+    -webkit-appearance:none;
+    appearance:none;
+    height:4px;
+    background:var(--border);
+    border-radius:4px;
+    outline:none;
+  }
+  #captionYSlider::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px;
+    height:13px;
+    border-radius:50%;
+    background:var(--accent);
+    cursor:pointer;
+  }
+
+  .download-row{
+    width:100%;
+    max-width:480px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .primary-btn{
+    width:100%;
+    background:linear-gradient(135deg,var(--accent),#c8224f);
+    color:#fff;
+    border:none;
+    padding:13px 18px;
+    border-radius:10px;
+    font-size:15px;
+    font-weight:700;
+    cursor:pointer;
+    letter-spacing:0.2px;
+  }
+  .primary-btn:disabled{
+    opacity:0.5;
+    cursor:not-allowed;
+  }
+  .secondary-btn{
+    width:100%;
+    background:var(--panel-2);
+    color:var(--text);
+    border:1px solid var(--border);
+    padding:11px 18px;
+    border-radius:10px;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .progress-note{
+    font-size:12px;
+    color:var(--muted);
+    text-align:center;
+  }
+
+  /* Caption editor */
+  #editor{
+    width:100%;
+    max-width:560px;
+    display:none;
+    flex-direction:column;
+    gap:10px;
+  }
+  #editor h3{
+    margin:4px 0 0;
+    font-size:13px;
+    color:var(--muted);
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+  }
+  .group-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:8px 10px;
+  }
+  .group-row .gi{
+    font-size:11px;
+    color:var(--muted);
+    align-self:center;
+    margin-right:4px;
+    min-width:16px;
+  }
+  .chip-input{
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    color:var(--text);
+    border-radius:6px;
+    padding:5px 8px;
+    font-size:13px;
+    font-weight:600;
+    width:auto;
+    min-width:40px;
+  }
+  .chip-input:focus{outline:none;border-color:var(--accent-2);}
+
+  .hint{font-size:12px;color:var(--muted);}
+
+  /* ---- Upload mode selection ---- */
+  #modeSelect{
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    width:100%;
+    max-width:480px;
+    margin-top:30px;
+    padding:0 4px;
+  }
+  .ms-heading{text-align:center;}
+  .ms-title{font-size:16px;font-weight:700;color:var(--text);margin-bottom:5px;}
+  .ms-sub{font-size:13px;color:var(--muted);}
+  .mode-card{
+    background:var(--panel);
+    border:2px solid var(--border);
+    border-radius:16px;
+    padding:20px;
+    cursor:pointer;
+    display:flex;
+    align-items:flex-start;
+    gap:16px;
+    transition:border-color .15s,background .15s;
+  }
+  .mode-card:hover{border-color:#555;}
+  .mode-card.selected{
+    border-color:var(--accent);
+    background:rgba(255,45,107,0.06);
+  }
+  .mode-icon{font-size:28px;line-height:1;flex-shrink:0;margin-top:2px;}
+  .mode-card-title{font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px;}
+  .mode-card-desc{font-size:13px;color:var(--muted);line-height:1.45;}
+
+  /* ---- Fragment editor ---- */
+  #fragmentEditorPanel{
+    width:100%;
+    max-width:480px;
+    display:none;
+    flex-direction:column;
+    gap:10px;
+  }
+  .frag-header-panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px 14px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .frag-summary{font-size:13px;color:var(--muted);font-weight:600;}
+  #thresholdSlider{
+    width:100%;
+    -webkit-appearance:none;
+    appearance:none;
+    height:4px;
+    background:var(--border);
+    border-radius:4px;
+    outline:none;
+  }
+  #thresholdSlider::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px;height:13px;
+    border-radius:50%;
+    background:var(--accent);
+    cursor:pointer;
+  }
+  #fragList{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    max-height:540px;
+    overflow-y:auto;
+    padding-right:2px;
+  }
+  .frag-card{
+    background:var(--panel);
+    border:2px solid var(--border);
+    border-radius:12px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px 12px;
+    cursor:pointer;
+    transition:border-color .15s,opacity .15s;
+    position:relative;
+    user-select:none;
+  }
+  .frag-card.frag-active{border-color:var(--accent);border-left-width:4px;}
+  .frag-card.frag-cut{opacity:0.38;}
+  .frag-card.frag-dragging{opacity:0.32;}
+  .frag-drag-handle{
+    color:var(--muted);
+    font-size:18px;
+    cursor:grab;
+    flex-shrink:0;
+    padding:2px 4px;
+    touch-action:none;
+    line-height:1;
+  }
+  .frag-drag-handle:active{cursor:grabbing;}
+  .frag-thumb{
+    width:80px;height:45px;
+    object-fit:cover;
+    border-radius:6px;
+    background:#111;
+    flex-shrink:0;
+  }
+  .frag-info{flex:1;min-width:0;}
+  .frag-timecode{
+    font-size:11px;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+    margin-bottom:3px;
+  }
+  .frag-transcript{
+    font-size:13px;color:var(--text);font-weight:500;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .frag-toggle{
+    border:none;border-radius:20px;
+    padding:6px 12px;
+    font-size:11px;font-weight:700;
+    cursor:pointer;flex-shrink:0;letter-spacing:0.2px;
+  }
+  .frag-keep{background:rgba(61,220,132,0.18);color:var(--green);}
+  .frag-cut-btn{background:rgba(255,90,90,0.18);color:var(--red);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="dot"></span> CaptionTok</div>
+  <div class="key-row">
+    <label for="apiKey">OpenAI API Key</label>
+    <input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" />
+  </div>
+  <div class="status idle" id="status"><span class="led"></span><span id="statusText">idle</span></div>
+</header>
+
+<main>
+
+  <div id="modeSelect">
+    <div class="ms-heading">
+      <div class="ms-title">What kind of video are you uploading?</div>
+      <div class="ms-sub">Choose how CaptionTok should process your clip</div>
+    </div>
+    <div class="mode-card" data-mode="caption">
+      <div class="mode-icon">🎬</div>
+      <div>
+        <div class="mode-card-title">Pre-edited video</div>
+        <div class="mode-card-desc">Finalized clip — just add captions and export</div>
+      </div>
+    </div>
+    <div class="mode-card" data-mode="edit">
+      <div class="mode-icon">✂️</div>
+      <div>
+        <div class="mode-card-title">Raw footage</div>
+        <div class="mode-card-desc">Multiple takes or uncut — pick the best moments, trim pauses, then caption</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dropzoneWrapper" style="display:none;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:560px;">
+    <div style="width:100%;display:flex;align-items:center;">
+      <button class="ghost-btn" id="backToModeBtn">&larr; Back</button>
+    </div>
+    <div id="dropzone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M12 16V4M12 4l-4 4M12 4l4 4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="main-txt">Drop your video here</div>
+      <div class="sub-txt">or tap to browse — MP4, MOV, HEVC supported</div>
+      <input id="fileInput" type="file" accept="video/*" style="display:none" />
+    </div>
+  </div>
+
+  <div id="player-section">
+    <div class="top-bar">
+      <button class="ghost-btn" id="changeVideoBtn">&larr; Change video</button>
+      <button class="ghost-btn" id="retranscribeBtn">Re-transcribe</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <video id="video" playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div class="rec-badge" id="recBadge"><span class="blip"></span>RECORDING</div>
+    </div>
+
+    <div class="controls">
+      <button class="icon-btn" id="playBtn">&#9658;</button>
+      <input type="range" class="seek" id="seek" min="0" max="100" value="0" step="0.1" />
+      <div class="time" id="timeLabel">0:00 / 0:00</div>
+      <button class="icon-btn" id="muteBtn">&#128266;</button>
+    </div>
+
+    <div class="style-toggle" id="styleToggle">
+      <button data-style="classic" class="active">Classic</button>
+      <button data-style="boxed">Boxed</button>
+      <button data-style="hype">Hype</button>
+      <button data-style="minimal">Minimal</button>
+    </div>
+
+    <div class="settings-row">
+      <div class="setting">
+        <label for="highlightColorHex">Highlight color</label>
+        <div class="color-input-group">
+          <input type="color" id="highlightColorPicker" value="#FF2D6B" />
+          <input type="text" id="highlightColorHex" value="#FF2D6B" maxlength="7" spellcheck="false" />
+        </div>
+      </div>
+      <div class="setting">
+        <label for="captionYSlider">Caption position <span id="captionYValue">78%</span></label>
+        <input type="range" id="captionYSlider" min="40" max="95" value="78" />
+      </div>
+      <div class="setting">
+        <label for="fontSizeSlider">Caption size <span id="fontSizeValue">8%</span></label>
+        <input type="range" id="fontSizeSlider" min="4" max="14" step="0.5" value="8" />
+      </div>
+    </div>
+
+    <div id="fragmentEditorPanel">
+      <div class="frag-header-panel">
+        <div class="frag-summary" id="fragSummary">Computing fragments…</div>
+        <div class="setting">
+          <label for="thresholdSlider">Pause sensitivity <span id="thresholdValue">0.5s</span></label>
+          <input type="range" id="thresholdSlider" min="0.2" max="2.0" step="0.1" value="0.5" />
+        </div>
+      </div>
+      <div id="fragList"></div>
+    </div>
+
+    <div class="download-row">
+      <button class="primary-btn" id="downloadBtn" disabled>Export captioned video</button>
+      <div id="exportActions" style="display:none;flex-direction:column;gap:8px;">
+        <button class="secondary-btn" id="saveFileBtn">Download file</button>
+        <button class="secondary-btn" id="sharePhotosBtn" style="display:none">Share / Save to Photos</button>
+      </div>
+      <div class="progress-note" id="progressNote"></div>
+    </div>
+
+    <div id="editor">
+      <h3>Caption editor — fix any words, then download</h3>
+      <div id="groupsContainer"></div>
+      <div class="hint">Edits change the displayed word only — timing stays locked to the original transcription.</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- State ----------
+  const state = {
+    file: null,
+    videoURL: null,
+    words: [],
+    groups: [],
+    style: 'classic',
+    highlightColor: '#FF2D6B',
+    captionY: 0.78,
+    fontSizePct: 0.08,
+    isRecording: false,
+    groupColorCache: {},
+    layoutCache: new Map(),
+    recordedBlob: null,
+    recordedMime: null,
+    uploadMode: null,      // 'caption' | 'edit'
+    fragments: [],         // [{id,start,end,words,transcript,kept,thumbnail}]
+    pauseThreshold: 0.5,
+    activeFragId: null,
+  };
+
+  const CHUNK_SIZE = 4;
+  const POP_DURATION = 0.08; // seconds, matches the 80ms pop-in spec
+  const HYPE_PALETTE = ['#FF2D6B','#FFE600','#00E5FF','#7CFF00','#B967FF','#FF8A00'];
+
+  // ---------- Element refs ----------
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const playerSection = document.getElementById('player-section');
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const recBadge = document.getElementById('recBadge');
+
+  const apiKeyInput = document.getElementById('apiKey');
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+
+  const playBtn = document.getElementById('playBtn');
+  const seek = document.getElementById('seek');
+  const timeLabel = document.getElementById('timeLabel');
+  const muteBtn = document.getElementById('muteBtn');
+
+  const styleToggle = document.getElementById('styleToggle');
+  const highlightColorPicker = document.getElementById('highlightColorPicker');
+  const highlightColorHex = document.getElementById('highlightColorHex');
+  const captionYSlider = document.getElementById('captionYSlider');
+  const captionYValue = document.getElementById('captionYValue');
+  const fontSizeSlider = document.getElementById('fontSizeSlider');
+  const fontSizeValue = document.getElementById('fontSizeValue');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const progressNote = document.getElementById('progressNote');
+  const exportActions = document.getElementById('exportActions');
+  const saveFileBtn = document.getElementById('saveFileBtn');
+  const sharePhotosBtn = document.getElementById('sharePhotosBtn');
+  const changeVideoBtn = document.getElementById('changeVideoBtn');
+  const retranscribeBtn = document.getElementById('retranscribeBtn');
+  const modeSelect = document.getElementById('modeSelect');
+  const dropzoneWrapper = document.getElementById('dropzoneWrapper');
+  const backToModeBtn = document.getElementById('backToModeBtn');
+  const fragmentEditorPanel = document.getElementById('fragmentEditorPanel');
+  const fragSummary = document.getElementById('fragSummary');
+  const fragList = document.getElementById('fragList');
+  const thresholdSlider = document.getElementById('thresholdSlider');
+  const thresholdValue = document.getElementById('thresholdValue');
+
+  const editor = document.getElementById('editor');
+  const groupsContainer = document.getElementById('groupsContainer');
+
+  // ---------- Mode selection ----------
+  document.querySelectorAll('.mode-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      state.uploadMode = card.dataset.mode;
+      setTimeout(() => {
+        modeSelect.style.display = 'none';
+        dropzoneWrapper.style.display = 'flex';
+      }, 200);
+    });
+  });
+
+  backToModeBtn.addEventListener('click', () => {
+    dropzoneWrapper.style.display = 'none';
+    state.uploadMode = null;
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('selected'));
+    modeSelect.style.display = 'flex';
+  });
+
+  // ---------- API key persistence ----------
+  apiKeyInput.value = localStorage.getItem('captiontok_api_key') || '';
+  apiKeyInput.addEventListener('input', () => {
+    localStorage.setItem('captiontok_api_key', apiKeyInput.value.trim());
+  });
+
+  // ---------- Status indicator ----------
+  function setStatus(kind, msg){
+    statusEl.className = 'status ' + kind;
+    const labels = { idle:'idle', transcribing:'transcribing…', ready:'ready', error:'error' };
+    statusText.textContent = msg || labels[kind] || kind;
+  }
+
+  // ---------- Drop zone ----------
+  ['dragenter','dragover'].forEach(evt =>
+    dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); })
+  );
+  ['dragleave','drop'].forEach(evt =>
+    dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); })
+  );
+  dropzone.addEventListener('drop', e => {
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+  dropzone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) loadFile(fileInput.files[0]);
+  });
+
+  function loadFile(file){
+    if (state.videoURL) URL.revokeObjectURL(state.videoURL);
+    state.file = file;
+    state.words = [];
+    state.groups = [];
+    state.groupColorCache = {};
+    state.layoutCache.clear();
+    state.videoURL = URL.createObjectURL(file);
+    video.src = state.videoURL;
+    video.load();
+
+    dropzoneWrapper.style.display = 'none';
+    playerSection.style.display = 'flex';
+    editor.style.display = 'none';
+    exportActions.style.display = 'none';
+    fragmentEditorPanel.style.display = 'none';
+    state.recordedBlob = null;
+    state.fragments = [];
+    state.activeFragId = null;
+    downloadBtn.disabled = true;
+    setStatus('idle', 'idle');
+
+    video.addEventListener('loadedmetadata', function onMeta(){
+      video.removeEventListener('loadedmetadata', onMeta);
+      canvas.width = video.videoWidth || 720;
+      canvas.height = video.videoHeight || 1280;
+      drawFrame(); // paint first frame immediately
+      updateTimeLabel();
+    });
+
+    startPipeline();
+  }
+
+  changeVideoBtn.addEventListener('click', () => {
+    video.pause();
+    if (state.videoURL) URL.revokeObjectURL(state.videoURL);
+    state.file = null; state.videoURL = null; state.words = []; state.groups = [];
+    state.recordedBlob = null; state.recordedMime = null;
+    state.fragments = []; state.uploadMode = null; state.activeFragId = null;
+    video.removeAttribute('src');
+    playerSection.style.display = 'none';
+    exportActions.style.display = 'none';
+    fragmentEditorPanel.style.display = 'none';
+    dropzoneWrapper.style.display = 'none';
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('selected'));
+    modeSelect.style.display = 'flex';
+    fileInput.value = '';
+    setStatus('idle','idle');
+  });
+
+  retranscribeBtn.addEventListener('click', () => {
+    if (state.file) startPipeline();
+  });
+
+  // ---------- Audio extraction (Web Audio API -> mono 16kHz WAV) ----------
+  async function extractAudioAsWav(file){
+    const arrayBuffer = await file.arrayBuffer();
+    const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let decoded;
+    try {
+      decoded = await tempCtx.decodeAudioData(arrayBuffer);
+    } finally {
+      tempCtx.close();
+    }
+    const targetRate = 16000;
+    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * targetRate) + 1, targetRate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start();
+    const rendered = await offline.startRendering();
+    return encodeWav(rendered);
+  }
+
+  function encodeWav(audioBuffer){
+    const samples = audioBuffer.getChannelData(0);
+    const sampleRate = audioBuffer.sampleRate;
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    function writeStr(offset, str){
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    }
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++, offset += 2){
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return new Blob([view], { type: 'audio/wav' });
+  }
+
+  // ---------- Whisper transcription ----------
+  async function transcribe(wavBlob, apiKey){
+    const form = new FormData();
+    form.append('file', wavBlob, 'audio.wav');
+    form.append('model', 'whisper-1');
+    form.append('response_format', 'verbose_json');
+    form.append('timestamp_granularities[]', 'word');
+
+    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey },
+      body: form
+    });
+    if (!res.ok){
+      let detail = '';
+      try { detail = (await res.json()).error.message; } catch(e){}
+      throw new Error(detail || ('Whisper request failed (' + res.status + ')'));
+    }
+    return res.json();
+  }
+
+  function groupWords(words, size){
+    const groups = [];
+    for (let i = 0; i < words.length; i += size) groups.push(words.slice(i, i + size));
+    return groups;
+  }
+
+  async function startPipeline(){
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey){
+      setStatus('error', 'enter your OpenAI API key above');
+      return;
+    }
+    setStatus('transcribing');
+    downloadBtn.disabled = true;
+    fragmentEditorPanel.style.display = 'none';
+    try {
+      const wavBlob = await extractAudioAsWav(state.file);
+      const data = await transcribe(wavBlob, apiKey);
+      const words = data.words || [];
+      if (!words.length) throw new Error('No words returned — is there speech in this video?');
+      state.words = words;
+      state.groups = groupWords(words, CHUNK_SIZE);
+      state.groupColorCache = {};
+      state.layoutCache.clear();
+      renderEditor();
+      setStatus('ready');
+      downloadBtn.disabled = false;
+
+      if (state.uploadMode === 'edit') {
+        state.fragments = computeFragments(state.words, state.pauseThreshold);
+        renderFragmentEditor();
+        generateThumbnails(); // fills thumbnails in background
+      }
+    } catch (err){
+      console.error(err);
+      setStatus('error', err.message);
+    }
+  }
+
+  // ---------- Caption editor ----------
+  function renderEditor(){
+    groupsContainer.innerHTML = '';
+    state.groups.forEach((group, gIdx) => {
+      const row = document.createElement('div');
+      row.className = 'group-row';
+      const label = document.createElement('span');
+      label.className = 'gi';
+      label.textContent = (gIdx + 1) + '.';
+      row.appendChild(label);
+      group.forEach(wordObj => {
+        const input = document.createElement('input');
+        input.className = 'chip-input';
+        input.value = wordObj.word;
+        input.size = Math.max(2, wordObj.word.length);
+        input.addEventListener('input', () => {
+          wordObj.word = input.value;
+          input.size = Math.max(2, input.value.length);
+          state.layoutCache.clear();
+        });
+        row.appendChild(input);
+      });
+      groupsContainer.appendChild(row);
+    });
+    editor.style.display = 'flex';
+  }
+
+  // ---------- Style toggle ----------
+  styleToggle.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-style]');
+    if (!btn) return;
+    state.style = btn.dataset.style;
+    [...styleToggle.children].forEach(b => b.classList.toggle('active', b === btn));
+    updateColorControlsEnabled();
+  });
+
+  function updateColorControlsEnabled(){
+    const enabled = state.style === 'classic' || state.style === 'boxed';
+    highlightColorPicker.disabled = !enabled;
+    highlightColorHex.disabled = !enabled;
+  }
+  updateColorControlsEnabled();
+
+  function colorForGroup(idx){
+    if (!(idx in state.groupColorCache)){
+      state.groupColorCache[idx] = HYPE_PALETTE[Math.floor(Math.random() * HYPE_PALETTE.length)];
+    }
+    return state.groupColorCache[idx];
+  }
+
+  // ---------- Highlight color ----------
+  const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+  highlightColorPicker.addEventListener('input', () => {
+    state.highlightColor = highlightColorPicker.value;
+    highlightColorHex.value = highlightColorPicker.value.toUpperCase();
+  });
+  highlightColorHex.addEventListener('input', () => {
+    let v = highlightColorHex.value.trim();
+    if (v && !v.startsWith('#')) v = '#' + v;
+    if (HEX_RE.test(v)){
+      state.highlightColor = v;
+      highlightColorPicker.value = v;
+    }
+  });
+  highlightColorHex.addEventListener('blur', () => {
+    highlightColorHex.value = state.highlightColor.toUpperCase();
+  });
+
+  // ---------- Caption Y position ----------
+  captionYSlider.addEventListener('input', () => {
+    state.captionY = captionYSlider.value / 100;
+    captionYValue.textContent = captionYSlider.value + '%';
+  });
+
+  // ---------- Caption font size ----------
+  fontSizeSlider.addEventListener('input', () => {
+    state.fontSizePct = fontSizeSlider.value / 100;
+    fontSizeValue.textContent = fontSizeSlider.value + '%';
+  });
+
+  // ---------- Playback controls ----------
+  playBtn.addEventListener('click', () => {
+    if (video.paused) video.play(); else video.pause();
+  });
+  video.addEventListener('play', () => playBtn.innerHTML = '&#10074;&#10074;');
+  video.addEventListener('pause', () => playBtn.innerHTML = '&#9658;');
+
+  muteBtn.addEventListener('click', () => {
+    video.muted = !video.muted;
+    muteBtn.innerHTML = video.muted ? '&#128263;' : '&#128266;';
+  });
+
+  seek.addEventListener('input', () => {
+    if (video.duration) video.currentTime = (seek.value / 100) * video.duration;
+  });
+  video.addEventListener('timeupdate', () => {
+    if (video.duration && !state.isRecording) seek.value = (video.currentTime / video.duration) * 100;
+    updateTimeLabel();
+  });
+
+  function fmtTime(t){
+    if (!isFinite(t)) return '0:00';
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60).toString().padStart(2, '0');
+    return m + ':' + s;
+  }
+  function updateTimeLabel(){
+    timeLabel.textContent = fmtTime(video.currentTime) + ' / ' + fmtTime(video.duration || 0);
+  }
+
+  // ---------- Caption layout + drawing ----------
+  function findActiveGroup(t){
+    const groups = state.groups;
+    for (let i = 0; i < groups.length; i++){
+      const g = groups[i];
+      const start = g[0].start;
+      const end = (i + 1 < groups.length) ? groups[i + 1][0].start : g[g.length - 1].end;
+      if (t >= start && t < end) return { group: g, index: i, start, end };
+    }
+    return null;
+  }
+
+  const FONT_FAMILY = "'Anton', sans-serif";
+  const MAX_CAPTION_LINES = 3;
+
+  function layoutLines(words, maxWidth, font){
+    ctx.font = font;
+    const spaceWidth = ctx.measureText(' ').width;
+    const lines = [[]];
+    let lineWidth = 0;
+    words.forEach(w => {
+      const text = w.word.toUpperCase();
+      const width = ctx.measureText(text).width;
+      const line = lines[lines.length - 1];
+      const addWidth = (line.length ? spaceWidth : 0) + width;
+      if (lineWidth + addWidth > maxWidth && line.length > 0){
+        lines.push([{ w, text, width }]);
+        lineWidth = width;
+      } else {
+        line.push({ w, text, width });
+        lineWidth += addWidth;
+      }
+    });
+    return { lines, spaceWidth };
+  }
+
+  function widestLineWidth(lines, spaceWidth){
+    return Math.max(...lines.map(line =>
+      line.reduce((sum, item, i) => sum + item.width + (i ? spaceWidth : 0), 0)
+    ));
+  }
+
+  // Shrinks the font for this group, if needed, so no word ever runs past the
+  // canvas edge or piles up into more lines than fit vertically. Cached per
+  // group since it only depends on the words + chosen font size, not on time.
+  function fitGroupLayout(groupIndex, group, baseFontSize, maxWidth){
+    const cached = state.layoutCache.get(groupIndex);
+    if (cached && cached.baseFontSize === baseFontSize && cached.maxWidth === maxWidth) return cached;
+
+    let fontSize = baseFontSize;
+    let result = null;
+    for (let attempt = 0; attempt < 8; attempt++){
+      const font = `${Math.round(fontSize)}px ${FONT_FAMILY}`;
+      const { lines, spaceWidth } = layoutLines(group, maxWidth, font);
+      const widest = widestLineWidth(lines, spaceWidth);
+      const fitsWidth = widest <= maxWidth + 0.5;
+      const fitsLines = lines.length <= MAX_CAPTION_LINES;
+      if (fitsWidth && fitsLines){
+        result = { fontSize, font, lines, spaceWidth };
+        break;
+      }
+      const widthRatio = widest > 0 ? maxWidth / widest : 1;
+      const lineRatio = MAX_CAPTION_LINES / lines.length;
+      fontSize *= Math.min(widthRatio, lineRatio, 0.95);
+    }
+    if (!result){
+      const font = `${Math.round(fontSize)}px ${FONT_FAMILY}`;
+      result = { fontSize, font, ...layoutLines(group, maxWidth, font) };
+    }
+    result.baseFontSize = baseFontSize;
+    result.maxWidth = maxWidth;
+    state.layoutCache.set(groupIndex, result);
+    return result;
+  }
+
+  function tracePillPath(x, y, w, h, r){
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawCaptionGroup(active, currentTime){
+    const { group, start, index } = active;
+    const baseFontSize = canvas.height * state.fontSizePct;
+    const maxWidth = canvas.width * 0.9;
+    const { fontSize, font, lines, spaceWidth } = fitGroupLayout(index, group, baseFontSize, maxWidth);
+
+    // Pop-in scale animation: 0.85 -> 1.0 over POP_DURATION, snapped to video timeline
+    const progress = Math.min(1, Math.max(0, (currentTime - start) / POP_DURATION));
+    const scale = 0.85 + 0.15 * progress;
+
+    // active word = last word whose start has been reached
+    let activeWordObj = null;
+    for (let i = 0; i < group.length; i++){
+      if (currentTime >= group[i].start) activeWordObj = group[i];
+    }
+
+    const lineHeight = fontSize * 1.18;
+    const blockCenterY = canvas.height * state.captionY;
+    const startY = blockCenterY - ((lines.length - 1) * lineHeight) / 2;
+    const centerX = canvas.width / 2;
+
+    ctx.save();
+    ctx.translate(centerX, blockCenterY);
+    ctx.scale(scale, scale);
+    ctx.translate(-centerX, -blockCenterY);
+
+    ctx.font = font;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.11));
+
+    const hypeColor = state.style === 'hype' ? colorForGroup(index) : null;
+
+    lines.forEach((line, li) => {
+      const totalWidth = line.reduce((sum, item, i) => sum + item.width + (i ? spaceWidth : 0), 0);
+      let x = centerX - totalWidth / 2;
+      const y = startY + li * lineHeight;
+      line.forEach(item => {
+        const isActive = item.w === activeWordObj;
+        let fillColor = '#FFFFFF';
+        if (state.style === 'classic' && isActive) fillColor = state.highlightColor;
+        else if (state.style === 'hype' && isActive) fillColor = hypeColor;
+        // minimal/boxed styles: text always white, no per-word text color change
+
+        if (state.style === 'boxed' && isActive){
+          // background pill follows whichever word is active, popping in fresh each time
+          const padX = fontSize * 0.22;
+          const padY = fontSize * 0.16;
+          const boxW = item.width + padX * 2;
+          const boxH = fontSize + padY * 2;
+          const boxCenterX = x + item.width / 2;
+          const wordProgress = Math.min(1, Math.max(0, (currentTime - item.w.start) / POP_DURATION));
+          const boxScale = 0.85 + 0.15 * wordProgress;
+          ctx.save();
+          ctx.translate(boxCenterX, y);
+          ctx.scale(boxScale, boxScale);
+          ctx.translate(-boxCenterX, -y);
+          ctx.fillStyle = state.highlightColor;
+          tracePillPath(boxCenterX - boxW / 2, y - boxH / 2, boxW, boxH, boxH * 0.32);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.strokeStyle = '#000000';
+        ctx.strokeText(item.text, x, y);
+        ctx.fillStyle = fillColor;
+        ctx.fillText(item.text, x, y);
+
+        x += item.width + spaceWidth;
+      });
+    });
+
+    ctx.restore();
+  }
+
+  function drawFrame(){
+    if (canvas.width && canvas.height){
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (video.readyState >= 2) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (state.groups.length){
+        const active = findActiveGroup(video.currentTime);
+        if (active) drawCaptionGroup(active, video.currentTime);
+      }
+    }
+  }
+
+  function loop(){
+    drawFrame();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Discard any measurements taken before Anton/Bangers finished loading
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => state.layoutCache.clear());
+  }
+
+  // ---------- Pause sensitivity slider ----------
+  thresholdSlider.addEventListener('input', () => {
+    state.pauseThreshold = parseFloat(thresholdSlider.value);
+    thresholdValue.textContent = state.pauseThreshold.toFixed(1) + 's';
+    if (state.uploadMode === 'edit' && state.words.length) {
+      recomputeFragments();
+      renderFragmentEditor();
+      generateThumbnails();
+    }
+  });
+
+  // ---------- Fragment computation ----------
+  function computeFragments(words, threshold) {
+    if (!words.length) return [];
+    const frags = [];
+    let curStart = words[0].start;
+    let curWords = [words[0]];
+    for (let i = 1; i < words.length; i++) {
+      const gap = words[i].start - words[i - 1].end;
+      if (gap > threshold) {
+        frags.push({ start: curStart, end: words[i - 1].end, words: curWords.slice() });
+        curStart = words[i].start;
+        curWords = [words[i]];
+      } else {
+        curWords.push(words[i]);
+      }
+    }
+    frags.push({ start: curStart, end: words[words.length - 1].end, words: curWords.slice() });
+    return frags.map((f, i) => ({
+      id: 'f' + i + '_' + f.start.toFixed(3),
+      start: f.start,
+      end: f.end,
+      words: f.words,
+      transcript: f.words.map(w => w.word).join(' '),
+      kept: true,
+      thumbnail: null,
+    }));
+  }
+
+  function recomputeFragments() {
+    const prev = state.fragments.slice();
+    const fresh = computeFragments(state.words, state.pauseThreshold);
+    // Preserve kept/cut state for fragments whose start time roughly matches
+    fresh.forEach(f => {
+      const match = prev.find(p => Math.abs(p.start - f.start) < 0.2);
+      if (match) { f.kept = match.kept; f.thumbnail = match.thumbnail; }
+    });
+    state.fragments = fresh;
+  }
+
+  // ---------- Fragment editor rendering ----------
+  let dragInfo = null;
+
+  function renderFragmentEditor() {
+    fragList.innerHTML = '';
+    state.activeFragId = null;
+    state.fragments.forEach(frag => {
+      const card = document.createElement('div');
+      card.className = 'frag-card' + (frag.kept ? '' : ' frag-cut');
+      card.dataset.fragId = frag.id;
+
+      const handle = document.createElement('div');
+      handle.className = 'frag-drag-handle';
+      handle.textContent = '⠿';
+      handle.title = 'Drag to reorder';
+
+      const thumb = document.createElement('img');
+      thumb.className = 'frag-thumb';
+      if (frag.thumbnail) thumb.src = frag.thumbnail;
+      thumb.alt = '';
+
+      const info = document.createElement('div');
+      info.className = 'frag-info';
+      const timecode = document.createElement('div');
+      timecode.className = 'frag-timecode';
+      timecode.textContent = fmtTime(frag.start) + ' → ' + fmtTime(frag.end) +
+        ' (' + (frag.end - frag.start).toFixed(1) + 's)';
+      const transcript = document.createElement('div');
+      transcript.className = 'frag-transcript';
+      transcript.textContent = frag.transcript;
+      transcript.title = frag.transcript;
+      info.appendChild(timecode);
+      info.appendChild(transcript);
+
+      const toggle = document.createElement('button');
+      toggle.className = 'frag-toggle ' + (frag.kept ? 'frag-keep' : 'frag-cut-btn');
+      toggle.textContent = frag.kept ? 'Keep' : 'Cut';
+      toggle.addEventListener('click', e => {
+        e.stopPropagation();
+        frag.kept = !frag.kept;
+        toggle.textContent = frag.kept ? 'Keep' : 'Cut';
+        toggle.className = 'frag-toggle ' + (frag.kept ? 'frag-keep' : 'frag-cut-btn');
+        card.classList.toggle('frag-cut', !frag.kept);
+        updateFragSummary();
+      });
+
+      card.appendChild(handle);
+      card.appendChild(thumb);
+      card.appendChild(info);
+      card.appendChild(toggle);
+
+      card.addEventListener('click', e => {
+        if (e.target === toggle || handle.contains(e.target)) return;
+        document.querySelectorAll('.frag-card').forEach(c => c.classList.remove('frag-active'));
+        card.classList.add('frag-active');
+        state.activeFragId = frag.id;
+        previewFragment(frag);
+      });
+
+      addFragDragHandlers(handle, frag.id);
+      fragList.appendChild(card);
+    });
+
+    updateFragSummary();
+    fragmentEditorPanel.style.display = 'flex';
+  }
+
+  function updateFragSummary() {
+    const kept = state.fragments.filter(f => f.kept);
+    const dur = kept.reduce((s, f) => s + (f.end - f.start), 0);
+    fragSummary.textContent =
+      kept.length + ' of ' + state.fragments.length + ' fragments kept — final duration ~' + dur.toFixed(1) + 's';
+  }
+
+  // ---------- Fragment preview ----------
+  let stopFragPreview = null;
+
+  function previewFragment(frag) {
+    if (stopFragPreview) { stopFragPreview(); stopFragPreview = null; }
+    video.currentTime = frag.start;
+    let done = false;
+    function checkEnd() {
+      if (video.currentTime >= frag.end) {
+        video.pause();
+        video.removeEventListener('timeupdate', checkEnd);
+        done = true;
+      }
+    }
+    video.addEventListener('timeupdate', checkEnd);
+    video.play();
+    stopFragPreview = () => {
+      if (!done) { video.removeEventListener('timeupdate', checkEnd); video.pause(); }
+    };
+  }
+
+  // ---------- Fragment drag-to-reorder ----------
+  function addFragDragHandlers(handle, fragId) {
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      dragInfo = { fragId };
+      handle.closest('.frag-card').classList.add('frag-dragging');
+    });
+
+    handle.addEventListener('pointermove', e => {
+      if (!dragInfo || dragInfo.fragId !== fragId) return;
+      // Determine which card the pointer is over by Y position
+      const y = e.clientY;
+      const cards = [...fragList.querySelectorAll('.frag-card')];
+      for (const c of cards) {
+        if (c.dataset.fragId === fragId) continue;
+        const rect = c.getBoundingClientRect();
+        if (y >= rect.top && y <= rect.bottom) {
+          dragInfo.overFragId = c.dataset.fragId;
+          break;
+        }
+      }
+    });
+
+    handle.addEventListener('pointerup', () => {
+      if (!dragInfo || dragInfo.fragId !== fragId) return;
+      handle.closest('.frag-card')?.classList.remove('frag-dragging');
+      if (dragInfo.overFragId) {
+        const fromIdx = state.fragments.findIndex(f => f.id === dragInfo.fragId);
+        const toIdx = state.fragments.findIndex(f => f.id === dragInfo.overFragId);
+        if (fromIdx !== -1 && toIdx !== -1) {
+          const [moved] = state.fragments.splice(fromIdx, 1);
+          state.fragments.splice(toIdx, 0, moved);
+          renderFragmentEditor();
+        }
+      }
+      dragInfo = null;
+    });
+  }
+
+  // ---------- Thumbnail generation (async, fills in after render) ----------
+  async function generateThumbnails() {
+    if (!state.videoURL) return;
+    const snap = state.fragments.slice(); // snapshot to avoid stale refs if recomputed mid-run
+    const thumbVid = document.createElement('video');
+    thumbVid.src = state.videoURL;
+    thumbVid.muted = true;
+    thumbVid.preload = 'auto';
+    await new Promise(r => thumbVid.addEventListener('loadedmetadata', r, { once: true }));
+
+    const tc = document.createElement('canvas');
+    tc.width = 160; tc.height = 90;
+    const tcCtx = tc.getContext('2d');
+
+    for (const frag of snap) {
+      // If fragments were recomputed and this id no longer exists, skip
+      if (!state.fragments.find(f => f.id === frag.id)) continue;
+      thumbVid.currentTime = Math.min(frag.start + 0.15, frag.end);
+      await new Promise(r => thumbVid.addEventListener('seeked', r, { once: true }));
+      tcCtx.drawImage(thumbVid, 0, 0, 160, 90);
+      frag.thumbnail = tc.toDataURL('image/jpeg', 0.75);
+      const imgEl = fragList.querySelector('[data-frag-id="' + frag.id + '"] .frag-thumb');
+      if (imgEl) imgEl.src = frag.thumbnail;
+    }
+    thumbVid.src = '';
+  }
+
+  // ---------- Download with captions (record canvas + audio) ----------
+  downloadBtn.addEventListener('click', startRecording);
+
+  saveFileBtn.addEventListener('click', () => {
+    if (!state.recordedBlob) return;
+    const ext = state.recordedMime && state.recordedMime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const url = URL.createObjectURL(state.recordedBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'captioned-video.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+
+  sharePhotosBtn.addEventListener('click', async () => {
+    if (!state.recordedBlob) return;
+    const ext = state.recordedMime && state.recordedMime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const file = new File([state.recordedBlob], 'captioned-video.' + ext, { type: state.recordedMime });
+    try {
+      await navigator.share({ files: [file], title: 'Captioned Video' });
+    } catch (e) {
+      if (e.name !== 'AbortError') {
+        console.error('Share failed:', e);
+        alert('Could not share: ' + e.message);
+      }
+    }
+  });
+
+  function pickMimeType(){
+    const candidates = [
+      'video/mp4;codecs=avc1',      // Safari / iOS — H.264 + AAC (saves to Photos as MP4)
+      'video/mp4',                   // Safari fallback
+      'video/webm;codecs=vp9,opus', // Chrome/Edge — best WebM quality
+      'video/webm;codecs=vp8,opus', // Chrome/Firefox
+      'video/webm'
+    ];
+    return candidates.find(c => window.MediaRecorder && MediaRecorder.isTypeSupported(c)) || 'video/webm';
+  }
+
+  function calcVideoBitrate(){
+    const px = canvas.width * canvas.height;
+    if (px >= 3840 * 2160) return 40_000_000; // 4K  → 40 Mbps
+    if (px >= 1920 * 1080) return 16_000_000; // 1080p → 16 Mbps
+    if (px >= 1280 * 720)  return  8_000_000; // 720p  →  8 Mbps
+    return 4_000_000;                          // <720p →  4 Mbps
+  }
+
+  function seekToTime(t) {
+    return new Promise(r => {
+      video.addEventListener('seeked', r, { once: true });
+      video.currentTime = t;
+    });
+  }
+
+  function playUntilTime(endTime) {
+    return new Promise(r => {
+      function check() {
+        if (video.currentTime >= endTime - 0.05) {
+          video.removeEventListener('timeupdate', check);
+          video.pause();
+          r();
+        }
+      }
+      video.addEventListener('timeupdate', check);
+      video.play();
+    });
+  }
+
+  async function startRecording(){
+    if (state.isRecording || !state.groups.length) return;
+    if (!window.MediaRecorder){
+      alert('MediaRecorder is not supported in this browser.');
+      return;
+    }
+
+    const isEditMode = state.uploadMode === 'edit';
+    const keptFrags = isEditMode ? state.fragments.filter(f => f.kept) : null;
+    if (isEditMode && (!keptFrags || !keptFrags.length)){
+      alert('Mark at least one fragment as Keep before exporting.');
+      return;
+    }
+
+    state.isRecording = true;
+    state.recordedBlob = null;
+    downloadBtn.disabled = true;
+    playBtn.disabled = true;
+    seek.disabled = true;
+    exportActions.style.display = 'none';
+    recBadge.style.display = 'flex';
+    progressNote.textContent = 'Preparing export…';
+
+    // Stop any active fragment preview
+    if (stopFragPreview) { stopFragPreview(); stopFragPreview = null; }
+
+    const wasPaused = video.paused;
+    const wasMuted = video.muted;
+    const prevTime = video.currentTime;
+    video.pause();
+
+    const startAt = isEditMode ? keptFrags[0].start : 0;
+    await seekToTime(startAt);
+
+    let videoStream, audioTrack;
+    try {
+      videoStream = video.captureStream ? video.captureStream() : video.mozCaptureStream();
+      audioTrack = videoStream.getAudioTracks()[0];
+    } catch (e){
+      finishRecordingUI(wasPaused, prevTime, wasMuted);
+      alert('Could not capture video audio track: ' + e.message);
+      return;
+    }
+
+    const canvasStream = canvas.captureStream(30);
+    const tracks = [...canvasStream.getVideoTracks()];
+    if (audioTrack) tracks.push(audioTrack);
+    const combined = new MediaStream(tracks);
+
+    const mimeType = pickMimeType();
+    const recorder = new MediaRecorder(combined, {
+      mimeType,
+      videoBitsPerSecond: calcVideoBitrate(),
+    });
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: mimeType });
+      state.recordedBlob = blob;
+      state.recordedMime = mimeType;
+      let canShareFile = false;
+      try {
+        canShareFile = !!(navigator.canShare && navigator.canShare({
+          files: [new File([blob.slice(0, 1)], 'test.mp4', { type: mimeType })]
+        }));
+      } catch(e) {}
+      sharePhotosBtn.style.display = canShareFile ? '' : 'none';
+      exportActions.style.display = 'flex';
+      finishRecordingUI(wasPaused, prevTime, wasMuted);
+    };
+
+    recorder.start();
+    video.muted = false; // captureStream audio can be silent when source element is muted
+
+    if (isEditMode) {
+      // Play through each kept fragment in display order, seeking between them
+      for (let i = 0; i < keptFrags.length; i++) {
+        const frag = keptFrags[i];
+        progressNote.textContent = 'Rendering fragment ' + (i + 1) + ' / ' + keptFrags.length;
+        if (Math.abs(video.currentTime - frag.start) > 0.15) {
+          await seekToTime(frag.start);
+        }
+        await playUntilTime(frag.end);
+      }
+      recorder.stop();
+    } else {
+      // Caption mode: play entire video from start
+      function onTimeUpdateProgress(){
+        progressNote.textContent = 'Rendering ' + fmtTime(video.currentTime) + ' / ' + fmtTime(video.duration);
+      }
+      video.addEventListener('timeupdate', onTimeUpdateProgress);
+      function onEnded(){
+        video.removeEventListener('ended', onEnded);
+        video.removeEventListener('timeupdate', onTimeUpdateProgress);
+        recorder.stop();
+      }
+      video.addEventListener('ended', onEnded);
+      video.play();
+    }
+  }
+
+  function finishRecordingUI(wasPaused, prevTime, wasMuted){
+    state.isRecording = false;
+    downloadBtn.disabled = false;
+    playBtn.disabled = false;
+    seek.disabled = false;
+    recBadge.style.display = 'none';
+    progressNote.textContent = '';
+    video.currentTime = prevTime;
+    video.muted = wasMuted;
+    muteBtn.innerHTML = wasMuted ? '&#128263;' : '&#128266;';
+    if (wasPaused) video.pause();
+  }
+
+})();
+</script>
+</body>
+</html>
